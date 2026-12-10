@@ -1,6 +1,7 @@
 package com.linkup.messages;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 import com.linkup.groups.GroupService;
@@ -24,10 +25,7 @@ public class MessageRepository {
         this.groupService = groupService;
     }
 
-    /**
-     * Stores a message once. Retrying the same sender/clientMessageId returns
-     * the original canonical row instead of creating a duplicate.
-     */
+    // Store a message once and prevent duplicate retries
     @Transactional
     public StoredMessage insertOrReturnExisting(
             long senderId,
@@ -40,15 +38,24 @@ public class MessageRepository {
 
         if ((recipientId == null) == (groupId == null)) {
             throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST, "Specify exactly one recipientId or groupId.");
+                    HttpStatus.BAD_REQUEST,
+                    "Specify exactly one recipientId or groupId.");
         }
 
         if (!userExists(senderId)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Sender does not exist.");
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND, "Sender does not exist.");
         }
 
         if (recipientId != null && !userExists(recipientId)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Recipient does not exist.");
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND, "Recipient does not exist.");
+        }
+
+        if (recipientId != null && recipientId.longValue() == senderId) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "You cannot send a private message to yourself.");
         }
 
         if (groupId != null) {
@@ -56,32 +63,73 @@ public class MessageRepository {
         }
 
         jdbcTemplate.update(
-                "INSERT OR IGNORE INTO Messages "
+                "INSERT INTO Messages "
                 + "(sender_id, recipient_id, group_id, client_message_id, content) "
-                + "VALUES (?, ?, ?, ?, ?)",
+                + "VALUES (?, ?, ?, ?, ?) "
+                + "ON CONFLICT(sender_id, client_message_id) DO NOTHING",
                 senderId, recipientId, groupId, clientMessageId, content);
 
-        return jdbcTemplate.queryForObject(
+        StoredMessage stored = jdbcTemplate.queryForObject(
                 "SELECT message_id, sender_id, recipient_id, group_id, "
                 + "client_message_id, content, created_at "
                 + "FROM Messages WHERE sender_id = ? AND client_message_id = ?",
-                (rs, rowNum) -> new StoredMessage(
-                        rs.getLong("message_id"),
-                        rs.getLong("sender_id"),
-                        nullableLong(rs.getObject("recipient_id")),
-                        nullableLong(rs.getObject("group_id")),
-                        rs.getString("client_message_id"),
-                        rs.getString("content"),
-                        rs.getString("created_at")),
+                this::mapMessage,
                 senderId, clientMessageId);
+
+        if (stored == null) {
+            throw new IllegalStateException("Message could not be saved.");
+        }
+
+        // Reject reuse of a UUID for a different logical message
+        if (!Objects.equals(stored.content(), content)
+                || !Objects.equals(stored.recipientId(), recipientId)
+                || !Objects.equals(stored.groupId(), groupId)) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "clientMessageId was already used for another message.");
+        }
+
+        return stored;
     }
 
-    /** Returns private messages between the two users, in server-ID order. */
+    // Retrieve all authorized messages after a server message ID
+    @Transactional(readOnly = true)
+    public List<StoredMessage> findAuthorizedHistoryAfter(
+            long currentUserId, long afterMessageId) {
+
+        if (currentUserId <= 0 || afterMessageId < 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Invalid user ID or message cursor.");
+        }
+
+        return jdbcTemplate.query(
+                "SELECT message_id, sender_id, recipient_id, group_id, "
+                + "client_message_id, content, created_at "
+                + "FROM Messages "
+                + "WHERE message_id > ? AND ("
+                + " (recipient_id IS NOT NULL AND "
+                + "  (sender_id = ? OR recipient_id = ?)) "
+                + " OR "
+                + " (group_id IS NOT NULL AND group_id IN ("
+                + "   SELECT group_id FROM GroupMembers WHERE user_id = ?"
+                + " ))"
+                + ") ORDER BY message_id ASC",
+                this::mapMessage,
+                afterMessageId,
+                currentUserId,
+                currentUserId,
+                currentUserId);
+    }
+
+    // Retrieve private conversation history
     public List<StoredMessage> findPrivateHistoryAfter(
             long currentUserId, long otherUserId, long afterMessageId) {
 
         if (!userExists(otherUserId)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User does not exist.");
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND, "User does not exist.");
         }
 
         return jdbcTemplate.query(
@@ -93,10 +141,11 @@ public class MessageRepository {
                 + "OR (sender_id = ? AND recipient_id = ?)) "
                 + "ORDER BY message_id",
                 this::mapMessage,
-                afterMessageId, currentUserId, otherUserId, otherUserId, currentUserId);
+                afterMessageId, currentUserId, otherUserId,
+                otherUserId, currentUserId);
     }
 
-    /** A group history read is permitted only for a current group member. */
+    // Retrieve group conversation history
     public List<StoredMessage> findGroupHistoryAfter(
             long currentUserId, long groupId, long afterMessageId) {
 
@@ -111,7 +160,10 @@ public class MessageRepository {
                 groupId, afterMessageId);
     }
 
-    private StoredMessage mapMessage(java.sql.ResultSet rs, int rowNum) throws java.sql.SQLException {
+    private StoredMessage mapMessage(
+            java.sql.ResultSet rs, int rowNum)
+            throws java.sql.SQLException {
+
         return new StoredMessage(
                 rs.getLong("message_id"),
                 rs.getLong("sender_id"),
@@ -122,36 +174,54 @@ public class MessageRepository {
                 rs.getString("created_at"));
     }
 
-
     private Long nullableLong(Object value) {
         return value == null ? null : ((Number) value).longValue();
     }
 
     private void validateMessage(
-            long senderId, Long recipientId, Long groupId, String clientMessageId, String content) {
+            long senderId,
+            Long recipientId,
+            Long groupId,
+            String clientMessageId,
+            String content) {
+
         if (clientMessageId == null || clientMessageId.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "clientMessageId is required.");
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "clientMessageId is required.");
         }
+
         try {
             UUID.fromString(clientMessageId);
         } catch (IllegalArgumentException exception) {
             throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST, "clientMessageId must be a valid UUID.");
+                    HttpStatus.BAD_REQUEST,
+                    "clientMessageId must be a valid UUID.");
         }
-        if (content == null || content.isBlank() || content.length() > MAX_CONTENT_LENGTH) {
+
+        if (content == null || content.isBlank()
+                || content.length() > MAX_CONTENT_LENGTH) {
+
             throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST, "Message content must contain between 1 and 4000 characters.");
+                    HttpStatus.BAD_REQUEST,
+                    "Message content must contain between 1 and 4000 characters.");
         }
+
         if (senderId <= 0
                 || (recipientId != null && recipientId <= 0)
                 || (groupId != null && groupId <= 0)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "User and group IDs must be positive.");
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "User and group IDs must be positive.");
         }
     }
 
     private boolean userExists(long userId) {
         Integer count = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM Users WHERE user_id = ?", Integer.class, userId);
+                "SELECT COUNT(*) FROM Users WHERE user_id = ?",
+                Integer.class, userId);
+
         return count != null && count > 0;
     }
 }
