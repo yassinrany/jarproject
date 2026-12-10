@@ -1,0 +1,83 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LINKUP | Monitoring Dashboard</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="dashboard-page">
+
+    <main class="dashboard-container">
+
+        <header class="dashboard-header">
+            <div>
+                <h1>LINKUP</h1>
+                <h2>Server Monitoring Dashboard</h2>
+                <p>Real-time network statistics</p>
+            </div>
+            <a href="chat.html" class="back-link">
+                Back to Chat
+            </a>
+        </header>
+
+        <div class="dashboard-status">
+            <span id="dashboardStatus">Disconnected</span>
+            <span id="lastUpdate">Last update: Never</span>
+        </div>
+
+        <section class="metrics-grid">
+
+            <article class="metric-card">
+                <h3>Active WebSocket Connections</h3>
+                <div class="metric-value" id="activeSockets">--</div>
+                <p>Connected socket sessions</p>
+            </article>
+
+            <article class="metric-card">
+                <h3>Recent HTTP Users</h3>
+                <div class="metric-value" id="httpUsers">--</div>
+                <p>Recently active HTTP clients</p>
+            </article>
+
+            <article class="metric-card">
+                <h3>Accepted Messages</h3>
+                <div class="metric-value" id="acceptedMessages">--</div>
+                <p>Messages accepted by the server</p>
+            </article>
+
+            <article class="metric-card">
+                <h3>Duplicate Retries</h3>
+                <div class="metric-value" id="duplicateRetries">--</div>
+                <p>Repeated message submissions</p>
+            </article>
+
+            <article class="metric-card">
+                <h3>Message Throughput</h3>
+                <div class="metric-value" id="throughput">--</div>
+                <p>Messages per second</p>
+            </article>
+
+        </section>
+
+        <section class="chart-card">
+            <h2>Live Message Throughput</h2>
+            <p>Recent samples — messages per second</p>
+            <canvas id="throughputChart" width="800"
+                    height="260"
+                    aria-label="Message throughput chart">
+            </canvas>
+        </section>
+
+        <p id="dashboardError" role="status"></p>
+
+        <footer class="dashboard-footer">
+            CSEN 503 | LINKUP | Network Monitoring
+        </footer>
+
+    </main>
+
+    <script src="js/dashboard.js"></script>
+</body>
+</html>
