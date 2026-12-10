@@ -1,0 +1,96 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LINKUP | Chat</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="chat-page">
+
+    <div class="chat-app">
+
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-header">
+                <h1>LINKUP</h1>
+                <p id="currentUser">Loading user...</p>
+            </div>
+
+            <div class="sidebar-actions">
+                <button id="createGroup">+ New Group</button>
+                <a href="dashboard.html">Dashboard</a>
+            </div>
+
+            <h3>Private Chats</h3>
+            <div id="usersList" class="conversation-list"></div>
+
+            <h3>Group Chats</h3>
+            <div id="groupsList" class="conversation-list"></div>
+
+            <button id="logoutButton">Logout</button>
+        </aside>
+
+        <main class="chat-panel">
+
+            <header class="chat-header">
+                <button id="backButton" type="button">&#8592;</button>
+
+                <div class="chat-heading">
+                    <h2 id="conversationTitle">Select a conversation</h2>
+                    <span id="connectionStatus" role="status">
+                        Disconnected
+                    </span>
+                </div>
+
+                <select id="protocolSelect" aria-label="Messaging protocol">
+                    <option value="websocket">WebSocket</option>
+                    <option value="http">HTTP</option>
+                </select>
+            </header>
+
+            <div id="messages" class="messages"
+                 role="log" aria-live="polite">
+                <p class="empty-state">
+                    Select a chat to start messaging.
+                </p>
+            </div>
+
+            <p id="chatError" role="status"></p>
+
+            <form id="messageForm" class="message-composer">
+                <input type="text" id="messageInput"
+                       placeholder="Type a message..."
+                       aria-label="Message" autocomplete="off"
+                       required disabled>
+                <button type="submit" id="sendButton" disabled>
+                    Send
+                </button>
+            </form>
+
+        </main>
+    </div>
+
+    <dialog id="groupDialog">
+        <form id="groupForm">
+            <h2>Create Group</h2>
+
+            <label for="groupName">Group Name</label>
+            <input type="text" id="groupName" required>
+
+            <h3>Select Members</h3>
+            <div id="memberSelection"></div>
+
+            <p id="groupError" role="status"></p>
+
+            <div class="dialog-actions">
+                <button type="button" id="cancelGroup">Cancel</button>
+                <button type="submit">Create Group</button>
+            </div>
+        </form>
+    </dialog>
+
+    <script src="js/network.js"></script>
+    <script src="js/chat.js"></script>
+</body>
+</html>
