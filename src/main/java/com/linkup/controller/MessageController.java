@@ -18,26 +18,26 @@ import com.linkup.model.Message;
 import com.linkup.model.SendRequest;
 import com.linkup.service.MessageService;
 import com.linkup.websocket.ChatHandler;
+import com.linkup.monitoring.MetricsService;
 
 import jakarta.servlet.http.HttpSession;
-import com.linkup.monitoring.MetricsService;
+
 @RestController
 @RequestMapping("/api/messages")
 public class MessageController {
 
-  private final MessageService messageService;
-private final ChatHandler chatHandler;
-private final MetricsService metricsService;
+    private final MessageService messageService;
+    private final ChatHandler chatHandler;
+    private final MetricsService metricsService;
 
-public MessageController(
-        MessageService messageService,
-        ChatHandler chatHandler,
-        MetricsService metricsService) {
+    public MessageController(
+            MessageService messageService,
+            ChatHandler chatHandler,
+            MetricsService metricsService) {
 
-    this.messageService = messageService;
-    this.chatHandler = chatHandler;
-    this.metricsService = metricsService;
-}
+        this.messageService = messageService;
+        this.chatHandler = chatHandler;
+        this.metricsService = metricsService;
     }
 
     // Send a message through HTTP
@@ -55,10 +55,10 @@ public MessageController(
         }
 
         String userId = String.valueOf(authenticatedUser);
-metricsService.recordHttpUser(userId);
+
+        metricsService.recordHttpUser(userId);
 
         try {
-
             // Store the message in the shared database
             Message message = messageService.send(userId, request);
 
@@ -92,9 +92,10 @@ metricsService.recordHttpUser(userId);
         }
 
         String userId = String.valueOf(authenticatedUser);
-metricsService.recordHttpUser(userId);
-        try {
 
+        metricsService.recordHttpUser(userId);
+
+        try {
             List<Message> messages =
                     messageService.sync(userId, after);
 
