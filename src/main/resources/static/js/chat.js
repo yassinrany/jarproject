@@ -1,4 +1,3 @@
-
 // LINKUP Chat - User and conversation management
 
 const $ = (id) => document.getElementById(id);
@@ -70,9 +69,9 @@ async function loadConversations() {
     users = await api("/api/users");
     groups = await api("/api/groups");
 
-   users = users.filter(user =>
-    String(user.id) !== String(currentUser.id)
-);
+    users = users.filter(user =>
+        String(user.id) !== String(currentUser.id)
+    );
 
     renderConversations();
 }
@@ -128,16 +127,15 @@ function addConversation(container, type, id, name) {
     container.appendChild(button);
 }
 
-
 function conversationKey(message) {
     if (message.groupId != null) {
         return "group:" + message.groupId;
     }
 
-   const otherUser =
-    String(message.senderId) === String(currentUser.id)
-        ? message.recipientId
-        : message.senderId;
+    const otherUser =
+        String(message.senderId) === String(currentUser.id)
+            ? message.recipientId
+            : message.senderId;
 
     return "private:" + otherUser;
 }
@@ -169,7 +167,7 @@ function renderMessages() {
         const bubble = document.createElement("div");
 
         const outgoing =
-    String(message.senderId) === String(currentUser.id);
+            String(message.senderId) === String(currentUser.id);
 
         bubble.className = "message " +
             (outgoing ? "outgoing" : "incoming");
@@ -178,9 +176,9 @@ function renderMessages() {
             const sender = document.createElement("span");
             sender.className = "message-sender";
 
-           const user = users.find(u =>
-    String(u.id) === String(message.senderId)
-);
+            const user = users.find(u =>
+                String(u.id) === String(message.senderId)
+            );
 
             sender.textContent = user ? user.username : "User";
             bubble.appendChild(sender);
@@ -220,14 +218,15 @@ $("backButton").addEventListener("click", () => {
 window.addEventListener("DOMContentLoaded", async () => {
     await initialize();
 
-   if (currentUser && !previewMode) {
-    loadPending();
-    updatePendingStatus();
-    startConnection();
-}
+    if (currentUser && !previewMode) {
+        loadPending();
+        updatePendingStatus();
+        startConnection();
+    }
 });
 
 // Temporary local message testing
+
 let previewMessageId = 0;
 
 $("messageForm").addEventListener("submit", (event) => {
@@ -253,11 +252,11 @@ $("messageForm").addEventListener("submit", (event) => {
 
         $("messageInput").value = "";
         renderMessages();
-	} else {
-  	  queueMessage(content);
-	}
-   });
 
+    } else {
+        queueMessage(content);
+    }
+});
 
 // Group creation
 
@@ -317,6 +316,7 @@ $("groupForm").addEventListener("submit", async (event) => {
             ) + 1;
 
             groups.push({ id, name, memberIds });
+
         } else {
             await api("/api/groups", {
                 method: "POST",
@@ -331,6 +331,7 @@ $("groupForm").addEventListener("submit", async (event) => {
 
     } catch (error) {
         $("groupError").textContent = error.message;
+
     } finally {
         submit.disabled = false;
     }
@@ -354,7 +355,6 @@ $("logoutButton").addEventListener("click", async () => {
 });
 
 
-
 // LINKUP - Connection management
 
 let socket = null;
@@ -367,9 +367,13 @@ let reconnectDelay = 1000;
 let connectionGeneration = 0;
 let transportReady = false;
 
+// Deduplicate messages using their server-generated ID
+
 function acceptMessage(message) {
     messages.set(message.id, message);
 }
+
+// Process synchronized message history
 
 function processSync(records) {
     if (!Array.isArray(records)) {
@@ -385,6 +389,8 @@ function processSync(records) {
 
     renderMessages();
 }
+
+// Stop the current connection
 
 function stopConnection() {
     sendingMessages.clear();
@@ -402,6 +408,8 @@ function stopConnection() {
     }
 }
 
+// Start the selected application-layer protocol
+
 function startConnection() {
     if (previewMode || !currentUser) return;
 
@@ -415,6 +423,7 @@ function startConnection() {
         connectWebSocket(generation);
     }
 }
+
 
 // HTTP polling
 
@@ -444,6 +453,7 @@ async function pollHTTP(generation) {
         );
     }
 }
+
 
 // WebSocket connection
 
@@ -493,9 +503,11 @@ function connectWebSocket(generation) {
                     break;
 
                 case "ack":
-   		 acknowledgeMessage(frame.payload.clientMessageId);
-   		 updatePendingStatus();
-   		 break;
+                    acknowledgeMessage(
+                        frame.payload.clientMessageId
+                    );
+                    updatePendingStatus();
+                    break;
 
                 case "error":
                     $("chatError").textContent =
@@ -536,6 +548,7 @@ function connectWebSocket(generation) {
     };
 }
 
+
 // Protocol switching
 
 $("protocolSelect").addEventListener("change", () => {
@@ -546,12 +559,14 @@ $("protocolSelect").addEventListener("change", () => {
             " selected",
             false
         );
+
         return;
     }
 
     reconnectDelay = 1000;
     startConnection();
 });
+
 
 // Network availability
 
@@ -579,6 +594,28 @@ window.addEventListener("pageshow", (event) => {
 let pendingMessages = [];
 const sendingMessages = new Set();
 
+
+// F03 FIX:
+// Prevent pending messages from being sent under a different login.
+
+async function verifyCurrentSession() {
+    const authenticatedUser = await api("/api/me");
+
+    if (!authenticatedUser ||
+        String(authenticatedUser.id) !== String(currentUser.id)) {
+
+        stopConnection();
+        location.replace("index.html");
+
+        return false;
+    }
+
+    return true;
+}
+
+
+// Store pending messages separately for each user
+
 function pendingStorageKey() {
     return "linkup_pending_" + currentUser.id;
 }
@@ -595,10 +632,14 @@ function loadPending() {
         pendingMessages = JSON.parse(
             localStorage.getItem(pendingStorageKey()) || "[]"
         );
+
     } catch (error) {
         pendingMessages = [];
     }
 }
+
+
+// Remove acknowledged messages from the pending queue
 
 function acknowledgeMessage(clientMessageId) {
     pendingMessages = pendingMessages.filter(
@@ -608,6 +649,9 @@ function acknowledgeMessage(clientMessageId) {
     sendingMessages.delete(clientMessageId);
     savePending();
 }
+
+
+// Queue a message using a unique client-generated UUID
 
 async function queueMessage(content) {
     const message = {
@@ -625,10 +669,13 @@ async function queueMessage(content) {
 
     try {
         savePending();
+
     } catch (error) {
         pendingMessages.pop();
+
         $("chatError").textContent =
             "Unable to save pending message.";
+
         return;
     }
 
@@ -638,16 +685,47 @@ async function queueMessage(content) {
     await retryPending();
 }
 
+
+// Send or retry pending messages
+
 async function retryPending() {
     if (previewMode || !currentUser || !transportReady) {
+        return;
+    }
+
+    if (pendingMessages.length === 0) {
+        return;
+    }
+
+    // F03 FIX: Verify the current authenticated user
+    // before transmitting pending messages.
+
+    const verifiedGeneration = connectionGeneration;
+
+    try {
+        if (!(await verifyCurrentSession())) {
+            return;
+        }
+
+    } catch (error) {
+        return;
+    }
+
+    // Ensure the connection did not change during verification.
+
+    if (verifiedGeneration !== connectionGeneration ||
+        !transportReady) {
         return;
     }
 
     const generation = connectionGeneration;
 
     for (const message of [...pendingMessages]) {
+
         if (generation !== connectionGeneration ||
-            !transportReady) return;
+            !transportReady) {
+            return;
+        }
 
         const uuid = message.clientMessageId;
 
@@ -657,6 +735,7 @@ async function retryPending() {
 
         try {
             if ($("protocolSelect").value === "http") {
+
                 const stored = await Network.sendHTTP(message);
 
                 acceptMessage(stored);
@@ -678,7 +757,9 @@ async function retryPending() {
             }
 
         } catch (error) {
+
             sendingMessages.delete(uuid);
+
             $("chatError").textContent =
                 "Message pending - Will retry.";
         }
@@ -687,17 +768,24 @@ async function retryPending() {
     updatePendingStatus();
 }
 
+
+// Display the number of messages awaiting acknowledgment
+
 function updatePendingStatus() {
     if (pendingMessages.length > 0) {
+
         $("chatError").textContent =
             pendingMessages.length +
             " message(s) awaiting server acknowledgment.";
+
     } else {
         $("chatError").textContent = "";
     }
 }
 
+
 // Retry unacknowledged messages automatically.
+
 setInterval(() => {
     if (!previewMode && currentUser && transportReady) {
         retryPending();
