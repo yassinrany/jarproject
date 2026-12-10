@@ -1,0 +1,40 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LINKUP | Welcome</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="auth-page">
+
+    <main class="auth-card">
+        <h1>LINKUP</h1>
+        <p>Connect. Chat. Stay in touch.</p>
+
+        <div class="auth-tabs">
+            <button type="button" id="loginTab">Login</button>
+            <button type="button" id="registerTab">Register</button>
+        </div>
+
+        <form id="authForm">
+            <h2 id="formTitle">Welcome back</h2>
+
+            <label for="username">Username</label>
+            <input type="text" id="username"
+                   placeholder="Enter your username" required>
+
+            <label for="password">Password</label>
+            <input type="password" id="password"
+                   placeholder="Enter your password" required>
+
+            <button type="submit" id="submitButton">Login</button>
+
+            <p id="authMessage" role="status"></p>
+        </form>
+    </main>
+
+    <script src="js/auth.js"></script>
+</body>
+</html>
