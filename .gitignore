@@ -31,3 +31,15 @@ build/
 
 ### VS Code ###
 .vscode/
+# LinkUp local SQLite database
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+
+# Local logs
+*.log
+
+# Local environment configuration
+.env
+.env.local
