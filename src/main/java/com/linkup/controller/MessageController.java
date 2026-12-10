@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.linkup.auth.AuthController;
 import com.linkup.exception.MessageAccessException;
 import com.linkup.model.Message;
 import com.linkup.model.SendRequest;
@@ -35,7 +36,8 @@ public class MessageController {
             @RequestBody SendRequest request,
             HttpSession session) {
 
-        Object authenticatedUser = session.getAttribute("userId");
+        Object authenticatedUser =
+                session.getAttribute(AuthController.SESSION_USER_ID);
 
         if (authenticatedUser == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
@@ -64,7 +66,8 @@ public class MessageController {
             @RequestParam(defaultValue = "0") int after,
             HttpSession session) {
 
-        Object authenticatedUser = session.getAttribute("userId");
+        Object authenticatedUser =
+                session.getAttribute(AuthController.SESSION_USER_ID);
 
         if (authenticatedUser == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
