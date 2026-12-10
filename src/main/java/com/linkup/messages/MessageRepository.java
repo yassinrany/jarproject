@@ -11,19 +11,27 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
-
+import com.linkup.monitoring.MetricsService;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 @Repository
 public class MessageRepository {
 
     private static final int MAX_CONTENT_LENGTH = 4000;
 
-    private final JdbcTemplate jdbcTemplate;
-    private final GroupService groupService;
+  private final JdbcTemplate jdbcTemplate;
+private final GroupService groupService;
+private final MetricsService metricsService;
 
-    public MessageRepository(JdbcTemplate jdbcTemplate, GroupService groupService) {
-        this.jdbcTemplate = jdbcTemplate;
-        this.groupService = groupService;
-    }
+public MessageRepository(
+        JdbcTemplate jdbcTemplate,
+        GroupService groupService,
+        MetricsService metricsService) {
+
+    this.jdbcTemplate = jdbcTemplate;
+    this.groupService = groupService;
+    this.metricsService = metricsService;
+}
 
     // Store a message once and prevent duplicate retries
     @Transactional
@@ -62,8 +70,8 @@ public class MessageRepository {
             groupService.requireMembership(groupId, senderId);
         }
 
-        jdbcTemplate.update(
-                "INSERT INTO Messages "
+      int insertedRows = jdbcTemplate.update(
+        "INSERT INTO Messages "
                 + "(sender_id, recipient_id, group_id, client_message_id, content) "
                 + "VALUES (?, ?, ?, ?, ?) "
                 + "ON CONFLICT(sender_id, client_message_id) DO NOTHING",
@@ -90,7 +98,21 @@ public class MessageRepository {
                     "clientMessageId was already used for another message.");
         }
 
-        return stored;
+       TransactionSynchronizationManager.registerSynchronization(
+        new TransactionSynchronization() {
+
+            @Override
+            public void afterCommit() {
+
+                if (insertedRows > 0) {
+                    metricsService.recordAcceptedMessage();
+                } else {
+                    metricsService.recordDuplicateMessage();
+                }
+            }
+        });
+
+return stored;
     }
 
     // Retrieve all authorized messages after a server message ID
