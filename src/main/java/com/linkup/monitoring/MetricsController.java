@@ -1,9 +1,14 @@
-
 package com.linkup.monitoring;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import com.linkup.auth.AuthController;
+
+import jakarta.servlet.http.HttpSession;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -17,9 +22,19 @@ public class MetricsController {
     }
 
     @GetMapping("/api/metrics")
-    public Map<String, Object> getMetrics() {
+    public ResponseEntity<?> getMetrics(HttpSession session) {
+
+        if (session.getAttribute(
+                AuthController.SESSION_USER_ID) == null) {
+
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("error", "Authentication required"));
+        }
 
         Map<String, Object> metrics = new LinkedHashMap<>();
+
+        metrics.put("activeSockets",
+                metricsService.getActiveConnections());
 
         metrics.put("activeConnections",
                 metricsService.getActiveConnections());
@@ -30,6 +45,9 @@ public class MetricsController {
         metrics.put("acceptedMessages",
                 metricsService.getAcceptedMessages());
 
+        metrics.put("duplicateRetries",
+                metricsService.getDuplicateMessages());
+
         metrics.put("duplicateMessages",
                 metricsService.getDuplicateMessages());
 
@@ -38,6 +56,7 @@ public class MetricsController {
 
         metrics.put("uptimeSeconds",
                 metricsService.getUptimeSeconds());
+
         metrics.put("recentFramesPerSecond",
                 metricsService.getRecentFramesPerSecond());
 
@@ -46,6 +65,7 @@ public class MetricsController {
 
         metrics.put("samplingWindowSeconds",
                 metricsService.getSamplingWindowSeconds());
-        return metrics;
+
+        return ResponseEntity.ok(metrics);
     }
 }
