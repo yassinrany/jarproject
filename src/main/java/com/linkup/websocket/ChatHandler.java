@@ -74,7 +74,7 @@ public class ChatHandler extends TextWebSocketHandler {
             JsonNode frame = objectMapper.readTree(
                     message.getPayload());
 
-            String type = frame.path("type").asText();
+            String type = frame.path("type").asString();
 
             switch (type) {
 
