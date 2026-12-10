@@ -20,20 +20,24 @@ import com.linkup.service.MessageService;
 import com.linkup.websocket.ChatHandler;
 
 import jakarta.servlet.http.HttpSession;
-
+import com.linkup.monitoring.MetricsService;
 @RestController
 @RequestMapping("/api/messages")
 public class MessageController {
 
-    private final MessageService messageService;
-    private final ChatHandler chatHandler;
+  private final MessageService messageService;
+private final ChatHandler chatHandler;
+private final MetricsService metricsService;
 
-    public MessageController(
-            MessageService messageService,
-            ChatHandler chatHandler) {
+public MessageController(
+        MessageService messageService,
+        ChatHandler chatHandler,
+        MetricsService metricsService) {
 
-        this.messageService = messageService;
-        this.chatHandler = chatHandler;
+    this.messageService = messageService;
+    this.chatHandler = chatHandler;
+    this.metricsService = metricsService;
+}
     }
 
     // Send a message through HTTP
@@ -51,6 +55,7 @@ public class MessageController {
         }
 
         String userId = String.valueOf(authenticatedUser);
+metricsService.recordHttpUser(userId);
 
         try {
 
@@ -87,7 +92,7 @@ public class MessageController {
         }
 
         String userId = String.valueOf(authenticatedUser);
-
+metricsService.recordHttpUser(userId);
         try {
 
             List<Message> messages =
