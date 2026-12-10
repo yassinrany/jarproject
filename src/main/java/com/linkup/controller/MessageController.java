@@ -12,10 +12,13 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.linkup.auth.AuthController;
 import com.linkup.exception.MessageAccessException;
 import com.linkup.model.Message;
 import com.linkup.model.SendRequest;
 import com.linkup.service.MessageService;
+import com.linkup.websocket.ChatHandler;
+import com.linkup.monitoring.MetricsService;
 
 import jakarta.servlet.http.HttpSession;
 
@@ -24,18 +27,27 @@ import jakarta.servlet.http.HttpSession;
 public class MessageController {
 
     private final MessageService messageService;
+    private final ChatHandler chatHandler;
+    private final MetricsService metricsService;
 
-    public MessageController(MessageService messageService) {
+    public MessageController(
+            MessageService messageService,
+            ChatHandler chatHandler,
+            MetricsService metricsService) {
+
         this.messageService = messageService;
+        this.chatHandler = chatHandler;
+        this.metricsService = metricsService;
     }
 
-    // Send a message
+    // Send a message through HTTP
     @PostMapping
     public ResponseEntity<?> sendMessage(
             @RequestBody SendRequest request,
             HttpSession session) {
 
-        Object authenticatedUser = session.getAttribute("userId");
+        Object authenticatedUser =
+                session.getAttribute(AuthController.SESSION_USER_ID);
 
         if (authenticatedUser == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
@@ -44,8 +56,15 @@ public class MessageController {
 
         String userId = String.valueOf(authenticatedUser);
 
+        metricsService.recordHttpUser(userId);
+
         try {
+            // Store the message in the shared database
             Message message = messageService.send(userId, request);
+
+            // Push the stored message to authorized WebSocket clients
+            chatHandler.broadcastStoredMessage(message);
+
             return ResponseEntity.ok(message);
 
         } catch (MessageAccessException e) {
@@ -58,13 +77,14 @@ public class MessageController {
         }
     }
 
-    // Retrieve messages after a specific message ID
+    // Retrieve messages through HTTP polling
     @GetMapping
     public ResponseEntity<?> getMessages(
             @RequestParam(defaultValue = "0") int after,
             HttpSession session) {
 
-        Object authenticatedUser = session.getAttribute("userId");
+        Object authenticatedUser =
+                session.getAttribute(AuthController.SESSION_USER_ID);
 
         if (authenticatedUser == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
@@ -73,8 +93,12 @@ public class MessageController {
 
         String userId = String.valueOf(authenticatedUser);
 
+        metricsService.recordHttpUser(userId);
+
         try {
-            List<Message> messages = messageService.sync(userId, after);
+            List<Message> messages =
+                    messageService.sync(userId, after);
+
             return ResponseEntity.ok(messages);
 
         } catch (IllegalArgumentException e) {
