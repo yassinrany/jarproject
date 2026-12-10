@@ -8,11 +8,17 @@ import java.util.concurrent.atomic.AtomicLong;
 import org.springframework.stereotype.Service;
 
 import com.linkup.websocket.SessionRegistry;
-
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 @Service
 public class MetricsService {
 
     private final SessionRegistry sessionRegistry;
+    private final Map<String, Long> recentHttpUsers =
+        new ConcurrentHashMap<>();
+
+private static final long HTTP_ACTIVE_NANOS =
+        5_000_000_000L;
 
     private final AtomicLong receivedFrames =
             new AtomicLong(0);
@@ -133,4 +139,22 @@ public class MetricsService {
 
         return receivedFrames.get() / elapsedSeconds;
     }
+// Record activity from an authenticated HTTP user
+public void recordHttpUser(String userId) {
+
+    if (userId != null && !userId.isBlank()) {
+        recentHttpUsers.put(userId, System.nanoTime());
+    }
 }
+
+// Count distinct HTTP users active in the last five seconds
+public int getHttpUsers() {
+
+    long now = System.nanoTime();
+
+    recentHttpUsers.entrySet().removeIf(
+            entry -> now - entry.getValue()
+                    >= HTTP_ACTIVE_NANOS);
+
+    return recentHttpUsers.size();
+}}
