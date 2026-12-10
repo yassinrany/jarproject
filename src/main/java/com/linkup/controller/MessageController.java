@@ -17,6 +17,7 @@ import com.linkup.exception.MessageAccessException;
 import com.linkup.model.Message;
 import com.linkup.model.SendRequest;
 import com.linkup.service.MessageService;
+import com.linkup.websocket.ChatHandler;
 
 import jakarta.servlet.http.HttpSession;
 
@@ -25,12 +26,17 @@ import jakarta.servlet.http.HttpSession;
 public class MessageController {
 
     private final MessageService messageService;
+    private final ChatHandler chatHandler;
 
-    public MessageController(MessageService messageService) {
+    public MessageController(
+            MessageService messageService,
+            ChatHandler chatHandler) {
+
         this.messageService = messageService;
+        this.chatHandler = chatHandler;
     }
 
-    // Send a message
+    // Send a message through HTTP
     @PostMapping
     public ResponseEntity<?> sendMessage(
             @RequestBody SendRequest request,
@@ -47,7 +53,13 @@ public class MessageController {
         String userId = String.valueOf(authenticatedUser);
 
         try {
+
+            // Store the message in the shared database
             Message message = messageService.send(userId, request);
+
+            // Push the stored message to authorized WebSocket clients
+            chatHandler.broadcastStoredMessage(message);
+
             return ResponseEntity.ok(message);
 
         } catch (MessageAccessException e) {
@@ -60,7 +72,7 @@ public class MessageController {
         }
     }
 
-    // Retrieve messages after a specific message ID
+    // Retrieve messages through HTTP polling
     @GetMapping
     public ResponseEntity<?> getMessages(
             @RequestParam(defaultValue = "0") int after,
@@ -77,7 +89,10 @@ public class MessageController {
         String userId = String.valueOf(authenticatedUser);
 
         try {
-            List<Message> messages = messageService.sync(userId, after);
+
+            List<Message> messages =
+                    messageService.sync(userId, after);
+
             return ResponseEntity.ok(messages);
 
         } catch (IllegalArgumentException e) {
