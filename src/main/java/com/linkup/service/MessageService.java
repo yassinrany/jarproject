@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.linkup.model.Message;
 import com.linkup.model.SendRequest;
+import com.linkup.exception.MessageAccessException;
 
 @Service
 public class MessageService {
@@ -43,7 +44,6 @@ public class MessageService {
         String groupId = request.getGroupId();
         String content = request.getContent();
 
-        // A message must have either a recipient or a group, not both
         boolean hasRecipient = recipientId != null && !recipientId.isBlank();
         boolean hasGroup = groupId != null && !groupId.isBlank();
 
@@ -61,17 +61,17 @@ public class MessageService {
             throw new IllegalArgumentException("Message is too long");
         }
 
-        // Check that a private message is not sent to yourself
+        // Prevent sending a private message to yourself
         if (hasRecipient && userId.equals(recipientId)) {
             throw new IllegalArgumentException(
                 "You cannot send a private message to yourself"
             );
         }
 
-        // Check group membership before sending to a group
+        // Check group membership
         if (hasGroup) {
             Integer membershipCount = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM group_members " +
+                "SELECT COUNT(*) FROM GroupMembers " +
                 "WHERE group_id = ? AND user_id = ?",
                 Integer.class,
                 groupId,
@@ -79,15 +79,15 @@ public class MessageService {
             );
 
             if (membershipCount == null || membershipCount == 0) {
-            	throw new com.linkup.exception.MessageAccessException(
-            		    "You are not a member of this group"
-            		);
+                throw new MessageAccessException(
+                    "You are not a member of this group"
+                );
             }
         }
 
         // Check whether this logical message was already sent
         List<Message> existingMessages = jdbcTemplate.query(
-            "SELECT * FROM messages " +
+            "SELECT * FROM Messages " +
             "WHERE sender_id = ? AND client_message_id = ?",
             (rs, rowNum) -> mapMessage(rs),
             userId,
@@ -97,7 +97,6 @@ public class MessageService {
         if (!existingMessages.isEmpty()) {
             Message existing = existingMessages.get(0);
 
-            // The same ID cannot be reused for different message content
             boolean sameMessage =
                 existing.getContent().equals(content)
                 && equalsNullable(existing.getRecipientId(), recipientId)
@@ -109,7 +108,6 @@ public class MessageService {
                 );
             }
 
-            // Return the original message instead of creating a duplicate
             return existing;
         }
 
@@ -117,7 +115,7 @@ public class MessageService {
         String createdAt = Instant.now().toString();
 
         jdbcTemplate.update(
-            "INSERT INTO messages " +
+            "INSERT INTO Messages " +
             "(sender_id, recipient_id, group_id, client_message_id, content, created_at) " +
             "VALUES (?, ?, ?, ?, ?, ?) " +
             "ON CONFLICT(sender_id, client_message_id) DO NOTHING",
@@ -129,9 +127,9 @@ public class MessageService {
             createdAt
         );
 
-        // Retrieve and return the canonical stored message
+        // Retrieve the canonical stored message
         List<Message> savedMessages = jdbcTemplate.query(
-            "SELECT * FROM messages " +
+            "SELECT * FROM Messages " +
             "WHERE sender_id = ? AND client_message_id = ?",
             (rs, rowNum) -> mapMessage(rs),
             userId,
@@ -170,15 +168,15 @@ public class MessageService {
         }
 
         return jdbcTemplate.query(
-            "SELECT * FROM messages " +
-            "WHERE id > ? AND (" +
+            "SELECT * FROM Messages " +
+            "WHERE message_id > ? AND (" +
             " (recipient_id IS NOT NULL AND " +
             "  (sender_id = ? OR recipient_id = ?)) " +
             " OR " +
             " (group_id IS NOT NULL AND group_id IN (" +
-            "   SELECT group_id FROM group_members WHERE user_id = ?" +
+            "   SELECT group_id FROM GroupMembers WHERE user_id = ?" +
             " ))" +
-            ") ORDER BY id ASC",
+            ") ORDER BY message_id ASC",
             (rs, rowNum) -> mapMessage(rs),
             after,
             userId,
@@ -193,7 +191,7 @@ public class MessageService {
 
         Message message = new Message();
 
-        message.setId(rs.getInt("id"));
+        message.setId(rs.getInt("message_id"));
         message.setClientMessageId(rs.getString("client_message_id"));
         message.setSenderId(rs.getString("sender_id"));
         message.setRecipientId(rs.getString("recipient_id"));
