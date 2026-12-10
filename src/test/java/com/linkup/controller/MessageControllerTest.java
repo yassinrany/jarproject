@@ -4,6 +4,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -17,21 +18,32 @@ import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import com.linkup.auth.AuthController;
 import com.linkup.exception.MessageAccessException;
 import com.linkup.model.Message;
 import com.linkup.service.MessageService;
+import com.linkup.websocket.ChatHandler;
+import com.linkup.monitoring.MetricsService;
 
 class MessageControllerTest {
 
     private MockMvc mockMvc;
     private MessageService messageService;
+    private ChatHandler chatHandler;
+    private MetricsService metricsService;
 
     @BeforeEach
     void setUp() {
+
         messageService = mock(MessageService.class);
+        chatHandler = mock(ChatHandler.class);
+        metricsService = mock(MetricsService.class);
 
         MessageController controller =
-                new MessageController(messageService);
+                new MessageController(
+                        messageService,
+                        chatHandler,
+                        metricsService);
 
         mockMvc = MockMvcBuilders
                 .standaloneSetup(controller)
@@ -77,7 +89,9 @@ class MessageControllerTest {
                 .thenReturn(message);
 
         MockHttpSession session = new MockHttpSession();
-        session.setAttribute("userId", "1");
+
+        session.setAttribute(
+                AuthController.SESSION_USER_ID, 1L);
 
         mockMvc.perform(post("/api/messages")
                 .session(session)
@@ -91,6 +105,9 @@ class MessageControllerTest {
                     }
                     """))
                 .andExpect(status().isOk());
+
+        verify(chatHandler).broadcastStoredMessage(message);
+        verify(metricsService).recordHttpUser("1");
     }
 
     // Test 4: Invalid messages return HTTP 400
@@ -102,7 +119,9 @@ class MessageControllerTest {
                         "Invalid message request"));
 
         MockHttpSession session = new MockHttpSession();
-        session.setAttribute("userId", "1");
+
+        session.setAttribute(
+                AuthController.SESSION_USER_ID, 1L);
 
         mockMvc.perform(post("/api/messages")
                 .session(session)
@@ -127,7 +146,9 @@ class MessageControllerTest {
                         "You are not a member of this group"));
 
         MockHttpSession session = new MockHttpSession();
-        session.setAttribute("userId", "1");
+
+        session.setAttribute(
+                AuthController.SESSION_USER_ID, 1L);
 
         mockMvc.perform(post("/api/messages")
                 .session(session)
@@ -151,11 +172,15 @@ class MessageControllerTest {
                 .thenReturn(List.of());
 
         MockHttpSession session = new MockHttpSession();
-        session.setAttribute("userId", "1");
+
+        session.setAttribute(
+                AuthController.SESSION_USER_ID, 1L);
 
         mockMvc.perform(get("/api/messages")
                 .session(session)
                 .param("after", "0"))
                 .andExpect(status().isOk());
+
+        verify(metricsService).recordHttpUser("1");
     }
 }
