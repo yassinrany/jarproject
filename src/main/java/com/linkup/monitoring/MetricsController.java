@@ -32,7 +32,8 @@ public class MetricsController {
         }
 
         Map<String, Object> metrics = new LinkedHashMap<>();
-
+metrics.put("httpUsers",
+        metricsService.getHttpUsers());
         metrics.put("activeSockets",
                 metricsService.getActiveConnections());
 
