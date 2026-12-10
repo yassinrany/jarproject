@@ -70,7 +70,9 @@ async function loadConversations() {
     users = await api("/api/users");
     groups = await api("/api/groups");
 
-    users = users.filter(user => user.id !== currentUser.id);
+   users = users.filter(user =>
+    String(user.id) !== String(currentUser.id)
+);
 
     renderConversations();
 }
@@ -132,10 +134,10 @@ function conversationKey(message) {
         return "group:" + message.groupId;
     }
 
-    const otherUser =
-        message.senderId === currentUser.id
-            ? message.recipientId
-            : message.senderId;
+   const otherUser =
+    String(message.senderId) === String(currentUser.id)
+        ? message.recipientId
+        : message.senderId;
 
     return "private:" + otherUser;
 }
@@ -166,7 +168,8 @@ function renderMessages() {
     chatMessages.forEach(message => {
         const bubble = document.createElement("div");
 
-        const outgoing = message.senderId === currentUser.id;
+        const outgoing =
+    String(message.senderId) === String(currentUser.id);
 
         bubble.className = "message " +
             (outgoing ? "outgoing" : "incoming");
@@ -175,7 +178,9 @@ function renderMessages() {
             const sender = document.createElement("span");
             sender.className = "message-sender";
 
-            const user = users.find(u => u.id === message.senderId);
+           const user = users.find(u =>
+    String(u.id) === String(message.senderId)
+);
 
             sender.textContent = user ? user.username : "User";
             bubble.appendChild(sender);
